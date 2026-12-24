@@ -4,3 +4,4 @@ tapadura_config.lua
 # local test scripts depend on the author's own library; only the portable check is shared
 dev/*
 !dev/check.sh
+!dev/release.sh

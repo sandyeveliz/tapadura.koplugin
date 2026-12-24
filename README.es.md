@@ -17,13 +17,47 @@ La interfaz está en español y en inglés. Sigue el idioma de KOReader, o lo el
 
 ## Instalar
 
-1. Descargá este repositorio (**Code → Download ZIP**) y descomprimilo.
-2. Renombrá la carpeta a `tapadura.koplugin`, exactamente así, y copiala a `koreader/plugins/`.
-3. Reiniciá KOReader.
-4. En Descubrir, tocá **Conectar mi cuenta** y pegá tu clave de `hardcover.app/account/api`. También podés copiar `tapadura_config.example.lua` como `tapadura_config.lua` y ponerla ahí.
-5. Tocá **Vincular mi biblioteca**. Tarda unos dos segundos por libro.
+Necesitás [KOReader](https://github.com/koreader/koreader) ya instalado, y una cuenta gratuita de [Hardcover](https://hardcover.app) si querés sugerencias, tus listas y enviar tu progreso. Sin cuenta, tu biblioteca y tu progreso funcionan igual.
 
-La clave necesita leer el catálogo y tu biblioteca, y escribir en tu biblioteca. No uses una con permiso `all`: esa puede borrar tu cuenta. La clave se guarda como texto común en tu lector: nunca compartas `tapadura_config.lua` ni `koreader/settings/tapadura.lua`.
+1. Descargá **`tapadura.koplugin.zip`** de la [última versión](https://github.com/sandyeveliz/tapadura.koplugin/releases/latest) y descomprimilo. Te queda una carpeta llamada `tapadura.koplugin`.
+2. Conectá el lector a la computadora y copiá esa carpeta entera dentro de la carpeta `plugins` de KOReader:
+
+   | Lector | Carpeta |
+   |---|---|
+   | Kindle | `koreader/plugins/` |
+   | Kobo | `.adds/koreader/plugins/` (carpeta oculta) |
+   | PocketBook | `applications/koreader/plugins/` |
+   | Android | `koreader/plugins/` |
+
+   Tiene que quedar así: `koreader/plugins/tapadura.koplugin/main.lua`.
+3. Poné tu clave de Hardcover, como se explica abajo.
+4. Expulsá el lector y reiniciá KOReader. Tapadura se abre sola.
+5. En Descubrir, tocá **Vincular mi biblioteca**. Tarda unos dos segundos por libro y podés seguir leyendo mientras tanto.
+
+### Tu clave de Hardcover
+
+Cada persona usa la suya. La sacás de [hardcover.app/account/api](https://hardcover.app/account/api). Necesita leer el catálogo y tu biblioteca, y escribir en tu biblioteca. No uses una con permiso `all`: esa puede borrar tu cuenta.
+
+Después elegí una forma:
+
+- **Desde la computadora (más fácil, no hay que escribir en el lector).** Dentro de `tapadura.koplugin`, renombrá `tapadura_config.example.lua` a `tapadura_config.lua`, abrilo con cualquier editor de texto y poné la clave entre las comillas:
+
+  ```lua
+  return {
+      token = "tu clave acá",
+  }
+  ```
+
+  En Windows, activá antes *Ver → Extensiones de nombre de archivo*, para que no quede como `.lua.txt`.
+- **En el lector.** Entrá a **Descubrir → Conectar mi cuenta** y escribí o pegá la clave.
+
+Si hacés las dos, se usa la que escribiste en el lector.
+
+La clave se guarda como texto común en tu lector y solo se envía a Hardcover. Nunca compartas `tapadura_config.lua` ni `koreader/settings/tapadura.lua`. Si alguna vez se filtra, borrala en esa misma página de Hardcover y creá otra.
+
+### Actualizar
+
+Copiá la carpeta `tapadura.koplugin` nueva encima de la anterior y aceptá reemplazar. No borres antes la vieja si tu clave está en `tapadura_config.lua`. Tus vínculos, favoritos y metas se guardan en otro lado.
 
 Dejá activado CoverBrowser, que viene con KOReader: de ahí salen portadas y títulos.
 
