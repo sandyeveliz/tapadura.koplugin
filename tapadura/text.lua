@@ -1,0 +1,85 @@
+-- Text helpers shared by grouping and matching. Pure Lua: covered by spec/run.lua
+local M = {}
+
+local fold = {}
+for plain, list in pairs({
+    a = "á à â ä ã å ā Á À Â Ä Ã Å Ā", e = "é è ê ë ē É È Ê Ë Ē", i = "í ì î ï ī Í Ì Î Ï Ī",
+    o = "ó ò ô ö õ ø ō Ó Ò Ô Ö Õ Ø Ō", u = "ú ù û ü ū Ú Ù Û Ü Ū", n = "ñ Ñ ń", c = "ç Ç ć č", s = "ś š Š", z = "ž ź ż", l = "ł Ł", y = "ý ÿ",
+}) do
+    for ch in list:gmatch("%S+") do fold[ch] = plain end
+end
+
+-- lower case, no accents, only letters, digits and single spaces.
+-- Letters of other scripts are kept as they are.
+function M.norm(s)
+    if type(s) ~= "string" then return "" end
+    s = s:gsub("[\204\205][\128-\191]", "") -- combining accents
+    s = s:gsub("[%z\1-\127\194-\244][\128-\191]*", function(ch)
+        if #ch == 1 then return nil end
+        if fold[ch] then return fold[ch] end
+        local b = ch:byte()
+        if b == 226 or b == 194 then return " " end -- punctuation
+    end)
+    s = s:lower():gsub("['`]", ""):gsub("[%z\1-\47\58-\96\123-\127]", " ")
+    return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- Titles that are really file names: "02 - Luna_llena_Jim_Butcher (Z-Library)"
+function M.cleanTitle(title, author)
+    local t = (title or ""):gsub("_", " ")
+    t = t:gsub("%b[]", " "):gsub("%(%s*[Zz]%-?[Ll]ibrary%s*%)", " ")
+    if author and author ~= "" then
+        local plain = author:gsub("%p", "%%%1")
+        t = t:gsub("%s*%(?" .. plain .. "%)?%s*$", "")
+    end
+    t = t:gsub("^%s*%d+[%.%d]*%s*[%-–%.]%s+", "")
+    t = t:gsub("%s+", " "):gsub("^%s", ""):gsub("%s$", "")
+    return t ~= "" and t or (title or "")
+end
+
+local function bigrams(s)
+    local t, n = {}, 0
+    for i = 1, #s - 1 do
+        local b = s:sub(i, i + 1)
+        t[b] = (t[b] or 0) + 1
+        n = n + 1
+    end
+    return t, n
+end
+
+-- 0..1, on already normalised strings
+function M.similar(a, b)
+    if a == "" or b == "" then return 0 end
+    if a == b then return 1 end
+    local ta, na = bigrams(a)
+    local tb, nb = bigrams(b)
+    if na == 0 or nb == 0 then return 0 end
+    local common = 0
+    for k, v in pairs(ta) do common = common + math.min(v, tb[k] or 0) end
+    return 2 * common / (na + nb)
+end
+
+-- First author, "Last, First" put right
+function M.firstAuthor(authors)
+    local a = (authors or ""):match("^[^\n;&]+") or ""
+    local last, first = a:match("^%s*([^,]+),%s*(.+)$")
+    if last then a = first .. " " .. last end
+    return (a:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+function M.surname(author)
+    local n = M.norm(author)
+    return n:match("(%S+)$") or ""
+end
+
+function M.originalTitle(description)
+    if type(description) ~= "string" then return end
+    local t = description:match("T[ií]tulo original:%s*([^<\n]+)") or description:match("T\195\173tulo original:%s*([^<\n]+)")
+        or description:match("[Oo]riginal title:%s*([^<\n]+)")
+    if t then
+        t = t:gsub("&amp;", "&"):gsub("&#39;", "'"):gsub("&quot;", '"'):gsub("%s+$", "")
+        if #t < 120 then return t end
+    end
+end
+
+return M

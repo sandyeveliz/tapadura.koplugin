@@ -1,0 +1,6 @@
+# secrets: never published
+tapadura_config.lua
+*.sqlite3
+# local test scripts depend on the author's own library; only the portable check is shared
+dev/*
+!dev/check.sh
