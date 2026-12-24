@@ -97,4 +97,4 @@ bash dev/check.sh
 
 ## License
 
-[Apache 2.0](LICENSE). Copyright 2026 Sandy Veliz · [sandyveliz.com](https://www.sandyveliz.com)
+[Apache 2.0](LICENSE). Copyright 2026 Sandy Veliz · [sandyveliz.vercel.app](https://sandyveliz.vercel.app)

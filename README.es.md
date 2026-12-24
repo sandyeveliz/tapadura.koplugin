@@ -83,4 +83,4 @@ La guía de archivos y las comprobaciones están en el [README en inglés](READM
 
 ## Licencia
 
-[Apache 2.0](LICENSE). Copyright 2026 Sandy Veliz · [sandyveliz.com](https://www.sandyveliz.com)
+[Apache 2.0](LICENSE). Copyright 2026 Sandy Veliz · [sandyveliz.vercel.app](https://sandyveliz.vercel.app)
