@@ -82,4 +82,11 @@ function M.originalTitle(description)
     end
 end
 
+-- Is the book out? Hardcover also lists announced ones, with the date they are expected.
+-- date "2031-12-01" or nil, year or nil, today "2026-12-27". nil: nobody knows.
+function M.isOut(date, year, today)
+    if type(date) == "string" and date:match("^%d%d%d%d%-%d%d%-%d%d") then return date:sub(1, 10) <= today end
+    if tonumber(year) then return tonumber(year) <= tonumber(today:sub(1, 4)) end
+end
+
 return M

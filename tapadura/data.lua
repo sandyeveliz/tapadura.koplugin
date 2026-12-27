@@ -1,5 +1,5 @@
 --[[ What Hardcover says, kept on disk so the screens always have something to show.
-    cache.books[id] = { id, title, author, img, year, pages, status, rating, series = {{id,name,pos,count}}, similar = {ids} } ]]
+    cache.books[id] = { id, title, author, img, year, date, pages, status, rating, series = {{id,name,pos,count}}, similar = {ids} } ]]
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local HC = require("tapadura/hc")
@@ -20,7 +20,7 @@ local function bookFields()
     if lang() ~= "en" and lang():match("^%l%l$") then
         own = ' local: editions(where: {language: {code2: {_eq: "' .. lang() .. '"}}}, order_by: {users_count: desc}, limit: 1) { title }'
     end
-    return "id title release_year pages cached_image contributions(limit: 2) { author { name } }" .. own
+    return "id title release_year release_date pages cached_image contributions(limit: 2) { author { name } }" .. own
 end
 local SERIES = " book_series { position featured series { id name primary_books_count } }"
 
@@ -36,6 +36,7 @@ local function keep(j)
     b.original = v(j.title) or b.original
     b.title = own and own[1] and v(own[1].title) or v(j.title) or b.title
     b.year, b.pages = v(j.release_year) or b.year, v(j.pages) or b.pages
+    b.date = v(j.release_date) or b.date
     local img = v(j.cached_image)
     b.img = img and v(img.url) or b.img
     local c = v(j.contributions)
@@ -54,6 +55,9 @@ local function keep(j)
     return b
 end
 Data.keep = keep
+
+-- true: out; false: announced for later; nil: no date
+function Data.isOut(h) return text.isOut(h.date, h.year, os.date("%Y-%m-%d")) end
 
 function Data.links() return Store.opt("links", {}) end
 
@@ -182,7 +186,7 @@ local function seriesBooks(ids, done)
                 if b and pos and pos >= 1 and pos == math.floor(pos) and not seen[pos] then
                     seen[pos] = true
                     keep(b)
-                    list[#list + 1] = { id = b.id, pos = pos, released = v(b.release_year) ~= nil }
+                    list[#list + 1] = { id = b.id, pos = pos }
                 end
             end
             all[tostring(s.id)] = { id = s.id, name = s.name, author = v(s.author) and s.author.name, books = list, at = os.time() }
@@ -330,7 +334,7 @@ function Data.incomplete()
             if owned[x.id] or (h and h.status == Data.READ) then
                 have = have + 1
                 if owned[x.id] then last = math.max(last, owned[x.id].last or 0) end
-            elseif x.released and h then missing[#missing + 1] = { h = h, pos = x.pos } end
+            elseif h and Data.isOut(h) then missing[#missing + 1] = { h = h, pos = x.pos } end
         end
         if have > 0 and #missing > 0 and #s.books <= 60 then
             r[#r + 1] = { series = s, have = have, missing = missing, last = last }

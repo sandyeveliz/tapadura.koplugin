@@ -16,6 +16,15 @@ eq(text.cleanTitle("Fahrenheit 451", "Ray Bradbury"), "Fahrenheit 451", "number 
 eq(text.firstAuthor("Asimov, Isaac"), "Isaac Asimov", "last, first")
 eq(text.firstAuthor("Jeff Grubb\nKate Novak"), "Jeff Grubb", "first of two")
 eq(text.originalTitle("<p>Algo</p><p>Título original: Assassin&#39;s Quest</p>"), "Assassin's Quest", "original title")
+-- announced books are not missing
+local today = "2026-12-27"
+eq(text.isOut("2020-11-17", 2020, today), true, "an old book is out")
+eq(text.isOut("2031-12-01", 2031, today), false, "announced for another year")
+eq(text.isOut("2026-12-28", 2026, today), false, "later this year")
+eq(text.isOut("2026-12-27", 2026, today), true, "out today")
+eq(text.isOut(nil, 2027, today), false, "only the year, to come")
+eq(text.isOut(nil, 2026, today), true, "only the year, this one")
+eq(text.isOut(nil, nil, today), nil, "no date")
 -- match
 local function doc(t, a, alt, pop, comp) return { id = t, title = t, author_names = { a }, alternative_titles = alt, users_count = pop, compilation = comp } end
 local red = { title = "Amanecer rojo", authors = "Pierce Brown" }

@@ -150,8 +150,19 @@ local function pct(b)
     return (p < 1 and 1 or p) .. "%"
 end
 
+-- For a book the reader does not have. short: under a small cover there is only room for the year
+local function lack(h, short)
+    if Data.isOut(h) == false then
+        local year = tostring(h.year or h.date:sub(1, 4))
+        return short and year or _("Out in %1", year)
+    end
+    return _("Missing")
+end
+
+local function wantText(n) return n == 1 and _("Want the missing one") or _("Want the %1 missing", n) end
+
 function Home:stateOf(x)
-    if not x.file then return _("Missing"), true end
+    if not x.file then return lack(x), true end
     if x.state == "reading" then return pct(x), true end
     if x.state == "read" then return _("Read") end
     if x.state == "paused" then return _("Paused") end
@@ -302,7 +313,7 @@ function Home:view_home()
         local owned, items = Data.owned(), {}
         for _i, h in ipairs(want) do
             local own = owned[h.id]
-            if not own or own.state == "new" then items[#items + 1] = { x = own or h, caption = own and _("You have it") or _("Missing"), strong = not own } end
+            if not own or own.state == "new" then items[#items + 1] = { x = own or h, caption = own and _("You have it") or lack(h), strong = not own } end
         end
         if #items > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("To read next"), _("your Hardcover list"), items, self.big, "h_want") end } end
     end
@@ -430,7 +441,7 @@ function Home:withGaps(g)
     if hs then
         for _i, x in ipairs(hs.books) do
             local h = Data.book(x.id)
-            if h and x.released and not owned[x.id] and not by_pos[x.pos] then
+            if h and Data.isOut(h) and not owned[x.id] and not by_pos[x.pos] then
                 missing[#missing + 1] = h
                 items[#items + 1] = { x = h, caption = x.pos .. " · " .. _("Missing"), strong = true, pos = x.pos }
             end
@@ -461,7 +472,7 @@ function Home:groupRow(g, key)
     if #missing > 0 and #items % self.small.n ~= 0 then
         local w, h = self.small.w, self.small.h
         items[#items + 1] = { widget = function()
-            return self:touch(Kit.box(Kit.center(w - 2 * S(2), h - 2 * S(2), Kit.para(_("Want the %1 missing", #missing), 12, w - S(12), { bold = true, align = "center" })), { border = S(2) }), function() self:wantAll(missing) end)
+            return self:touch(Kit.box(Kit.center(w - 2 * S(2), h - 2 * S(2), Kit.para(wantText(#missing), 12, w - S(12), { bold = true, align = "center" })), { border = S(2) }), function() self:wantAll(missing) end)
         end }
     end
     return self:row(g.name, sub, items, self.small, key, { tap = function() self:push{ view = "group", group = g.name, kind = g.kind } end })
@@ -520,7 +531,7 @@ function Home:view_library()
                 local r = #g.books == 1 and _("1 book") or _("%1 books", #g.books)
                 if g.kind == "series" then
                     local _i2, missing, total = self:withGaps(g)
-                    if #missing > 0 then r = _("%1 of %2, %3 missing", #g.books, total, #missing) end
+                    if #missing > 0 then r = #missing == 1 and _("%1 of %2, 1 missing", #g.books, total) or _("%1 of %2, %3 missing", #g.books, total, #missing) end
                 end
                 local go = function() self:push{ view = "group", group = g.name, kind = g.kind } end
                 body[#body + 1] = self:line_item(g.books[1], g.name, meta, r, nil, false, go, go)
@@ -544,7 +555,7 @@ function Home:universeIdeas(name)
         for _j, s in ipairs(h and h.series or {}) do mine[s.id] = true end
     end
     for _k, h in pairs(Store.cache("books", {})) do
-        if not owned[h.id] and h.series and h.status ~= Data.READ and h.status ~= Data.IGNORED then
+        if not owned[h.id] and h.series and Data.isOut(h) ~= false and h.status ~= Data.READ and h.status ~= Data.IGNORED then
             for _j, s in ipairs(h.series) do
                 if not mine[s.id] and s.count >= 2 and Groups.universeOf({ series = s.name, title = "", authors = h.author }, _.spanish()) == name then
                     if not by[s.id] then by[s.id] = { id = s.id, name = s.name, books = {} }; out[#out + 1] = by[s.id] end
@@ -561,9 +572,9 @@ function Home:universeIdeas(name)
                     local list = {}
                     for _k, x in ipairs(s.books) do
                         local h = Data.book(x.id)
-                        if h and x.released and not owned[x.id] and h.status ~= Data.READ and h.status ~= Data.IGNORED then list[#list + 1] = { h = h, pos = x.pos } end
+                        if h and Data.isOut(h) and not owned[x.id] and h.status ~= Data.READ and h.status ~= Data.IGNORED then list[#list + 1] = { h = h, pos = x.pos } end
                     end
-                    if by[id] then by[id].books = list elseif #list > 0 then by[id] = { id = id, name = s.name, books = list }; out[#out + 1] = by[id] end
+                    if by[id] then if #list > 0 then by[id].books = list end elseif #list > 0 then by[id] = { id = id, name = s.name, books = list }; out[#out + 1] = by[id] end
                 elseif not s then want = want or {}; want[#want + 1] = id end
             end
         end
@@ -622,7 +633,7 @@ function Home:view_group(v)
         local items, missing = self:withGaps(g)
         add(self:booksLabel(g), items)
         if #missing > 0 then
-            sections[1] = { h = S(48), build = function() local b = self:button{ text = _("Want the %1 missing", #missing), tap = function() self:wantAll(missing) end }; self:newLine(); return b end }
+            sections[1] = { h = S(48), build = function() local b = self:button{ text = wantText(#missing), tap = function() self:wantAll(missing) end }; self:newLine(); return b end }
         end
     end
     -- short groups share a line
@@ -700,7 +711,7 @@ function Home:view_discover()
     local rh = self:rowHeight(self.big)
     local function item(h, cap)
         local own = owned[h.id]
-        return { x = own or h, caption = own and _("You have it") or cap or _("Missing"), strong = not own }
+        return { x = own or h, caption = own and _("You have it") or cap or lack(h), strong = not own }
     end
     local sims = {}
     for _i, s in ipairs(Data.seeds()) do
@@ -950,7 +961,7 @@ function Home:view_book(v)
                 local owned, items = Data.owned(), {}
                 for _j, y in ipairs(hs.books) do
                     local o, hb = owned[y.id], Data.book(y.id)
-                    if o or hb then items[#items + 1] = { x = o or hb, caption = y.pos .. " · " .. (o and _("You have it") or _("Missing")), strong = not o } end
+                    if o or hb then items[#items + 1] = { x = o or hb, caption = y.pos .. " · " .. (o and _("Have") or lack(hb, true)), strong = not o } end
                 end
                 sections[#sections + 1] = { h = rh, build = function() return self:row(_("The series"), hs.name, items, self.small, "bs" .. s.id) end }
                 break
@@ -962,7 +973,7 @@ function Home:view_book(v)
     end
     if h then
         local owned, items = Data.owned(), {}
-        for _i, y in ipairs(Data.similarTo(h, 12, true)) do local o = owned[y.id]; items[#items + 1] = { x = o or y, caption = o and _("You have it") or _("Missing"), strong = not o } end
+        for _i, y in ipairs(Data.similarTo(h, 12, true)) do local o = owned[y.id]; items[#items + 1] = { x = o or y, caption = o and _("You have it") or lack(y, true), strong = not o } end
         if #items > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("Similar"), _("according to Hardcover"), items, self.small, "sm" .. h.id) end } end
         if not h.detailed and not v.asked2 then
             v.asked2 = true
@@ -993,7 +1004,7 @@ function Home:view_search(v)
     local owned, items = Data.owned(), {}
     for _i, id in ipairs(v.ids or {}) do
         local o, h = owned[id], Data.book(id)
-        if h then items[#items + 1] = { x = o or h, caption = o and _("You have it") or h.year and tostring(h.year) or _("Missing"), strong = not o } end
+        if h then items[#items + 1] = { x = o or h, caption = o and _("You have it") or Data.isOut(h) ~= false and h.year and tostring(h.year) or lack(h), strong = not o } end
     end
     local per = self.big.n
     if #items > 0 then
