@@ -2,18 +2,51 @@
 
 [English](README.md) · **Español**
 
-Pantalla de inicio, biblioteca y progreso de lectura para [KOReader](https://github.com/koreader/koreader), con [Hardcover](https://hardcover.app) como base de datos de libros. Corre dentro de KOReader, así que no está atado a una marca de lector. No es un plugin oficial de Hardcover ni de KOReader.
+**Tus libros por universos y sagas, con los tomos que te faltan.** Tapadura es una pantalla de inicio, biblioteca y registro de lectura para [KOReader](https://github.com/koreader/koreader). Usa [Hardcover](https://hardcover.app) para saber qué libros existen, y sigue funcionando sin internet.
+
+<p align="center">
+  <img src="docs/es/home.png" width="24%" alt="Inicio: el libro que estás leyendo, los que empezaste y tu lista">
+  <img src="docs/es/universes.png" width="24%" alt="Biblioteca por universos: Tierra Media, Cosmere y Discworld">
+  <img src="docs/es/discover.png" width="24%" alt="Descubrir: libros similares y sagas para completar">
+  <img src="docs/es/progress.png" width="24%" alt="Progreso: páginas por día en el mes y meta anual">
+</p>
+
+<details>
+<summary>Verlo en movimiento</summary>
+<p align="center"><img src="docs/es/tour.gif" width="370" alt="Del inicio a un universo, donde The Return of the King figura como faltante, y después Descubrir y Progreso"></p>
+</details>
+
+## Qué tiene de distinto
+
+- **Universos, no solo sagas.** Mistborn, Stormlight y Elantris aparecen juntas en Cosmere, cada una con su propio orden.
+- **Ves los huecos.** Los libros que no tenés aparecen en su lugar con borde punteado: *3 · Te falta*. Los sumás a tu lista de Hardcover, o les asociás un archivo cuando lo consigas.
+- **Primero lo local.** La pantalla nunca espera a la red. Lo último que dijo Hardcover queda en el lector, y tu progreso se envía cuando vuelve la conexión.
+
+También tiene:
 
 - **Inicio:** seguir leyendo, lo que también empezaste y tu lista "Quiero leer".
 - **Favoritos:** los que marques, tengas el archivo o no.
-- **Biblioteca:** por universos, sagas, sueltos o todos, en portadas o en lista.
-- **Descubrir:** similares a lo que leés y lo que falta en tus sagas.
+- **Descubrir:** similares a lo que leés y lo que completaría tus sagas.
 - **Progreso:** páginas y tiempo por semana, mes y año, con metas.
 - **Aspecto de lectura:** la misma tipografía, tamaño, interlineado y márgenes en todos los libros.
 
-La interfaz está en español y en inglés. Sigue el idioma de KOReader, o lo elegís en *Herramientas → Tapadura → Idioma*.
+> **Versión temprana, busco quien la pruebe.** Solo lo probé en un lector, un Kindle Paperwhite 5. Si tenés un Kobo, un PocketBook o un Android, [contame cómo te fue](https://github.com/sandyeveliz/tapadura.koplugin/issues). No es un plugin oficial de Hardcover ni de KOReader.
 
-> Versión temprana. Se usa a diario en un Kindle Paperwhite 5 con KOReader v2026.07.1, y se probó en KOReader de escritorio con cuatro tamaños de pantalla. Si lo probás en otro lector, contá cómo te fue.
+<sub>Las capturas son de KOReader de escritorio con una biblioteca de muestra: las portadas se dibujaron para esta página y los datos de lectura son inventados.</sub>
+
+## Compatibilidad
+
+| | Estado |
+|---|---|
+| Kindle Paperwhite 5 | Usado en el lector, KOReader v2026.07.1 |
+| Linux de escritorio | Probado con KOReader v2026.07.1 en 600x800, 1236x1648, 1080x2340 y 1872x1404 |
+| Kobo, PocketBook, Android, otros Kindle | Todavía sin probar en un lector |
+
+- **KOReader:** la v2026.07.1 es la única versión probada.
+- **Controles:** pensado para pantalla táctil. También funciona con botones y flechas, probado solo en escritorio.
+- **Otros plugins:** Explorador de portadas (Cover browser) y Estadísticas de lectura, los dos incluidos en KOReader. Del primero salen portadas y títulos; del segundo, la pantalla Progreso.
+- **Idioma:** español e inglés. Sigue el de KOReader, o lo elegís en *Herramientas → Tapadura → Idioma*.
+- **Red:** opcional. Hace falta una cuenta de Hardcover para los libros que faltan, las sugerencias, las listas y el envío del progreso.
 
 ## Instalar
 

@@ -2,18 +2,51 @@
 
 **English** · [Español](README.es.md)
 
-A home screen, library and reading tracker for [KOReader](https://github.com/koreader/koreader), backed by [Hardcover](https://hardcover.app). It runs inside KOReader, so it is not tied to one brand of e-reader. Not an official Hardcover or KOReader plugin.
+**Your books by universe and series, with the volumes you are missing.** Tapadura is a home screen, library and reading tracker for [KOReader](https://github.com/koreader/koreader). It uses [Hardcover](https://hardcover.app) to know what exists, and keeps working offline.
+
+<p align="center">
+  <img src="docs/en/home.png" width="24%" alt="Home: the book being read, others started and the reading list">
+  <img src="docs/en/universes.png" width="24%" alt="Library by universe: Middle-earth, Cosmere and Discworld">
+  <img src="docs/en/discover.png" width="24%" alt="Discover: similar books and series to complete">
+  <img src="docs/en/progress.png" width="24%" alt="Progress: pages a day this month, and the yearly goal">
+</p>
+
+<details>
+<summary>See it move</summary>
+<p align="center"><img src="docs/en/tour.gif" width="370" alt="From the home to a universe, where The Return of the King shows as missing, and on to Discover and Progress"></p>
+</details>
+
+## What makes it different
+
+- **Universes, not just series.** Mistborn, Stormlight and Elantris sit together under Cosmere, each with its own order inside.
+- **See the gaps.** Books you do not have appear in their place with a dashed border: *3 · Missing*. Add them to your Hardcover list, or link a file once you get it.
+- **Local first.** The screen never waits for the network. What Hardcover said last stays on the device, and your progress is sent when you are back online.
+
+It also has:
 
 - **Home:** keep reading, what you also started, and your "Want to read" list.
 - **Favorites:** any book you mark, whether you have the file or not.
-- **Library:** by universe, series, standalone or everything, as covers or as a list.
-- **Discover:** books similar to what you read, and what is missing from your series.
+- **Discover:** books similar to what you read, and what would complete your series.
 - **Progress:** pages and time per week, month and year, with goals.
 - **Reading look:** the same font, size, line spacing and margins in every book.
 
-The interface is in English and Spanish. It follows KOReader's language, or you can choose one in *Tools → Tapadura → Language*.
+> **Early version, looking for testers.** I have only tried it on one e-reader, a Kindle Paperwhite 5. If you have a Kobo, a PocketBook or an Android device, [tell me how it goes](https://github.com/sandyeveliz/tapadura.koplugin/issues). This is not an official Hardcover or KOReader plugin.
 
-> Early version. Used daily on a Kindle Paperwhite 5 with KOReader v2026.07.1, and tried on desktop KOReader at four screen sizes. Reports from other devices are very welcome.
+<sub>The screenshots are from desktop KOReader with a sample library: the covers were drawn for this page and the reading data is made up.</sub>
+
+## Compatibility
+
+| | Status |
+|---|---|
+| Kindle Paperwhite 5 | Used on the device, KOReader v2026.07.1 |
+| Desktop Linux | Tested with KOReader v2026.07.1 at 600x800, 1236x1648, 1080x2340 and 1872x1404 |
+| Kobo, PocketBook, Android, other Kindles | Not tried on a device yet |
+
+- **KOReader:** v2026.07.1 is the only version tested.
+- **Input:** made for touch screens. Buttons and arrow keys also work, tested on the desktop only.
+- **Other plugins:** Cover browser and Reading statistics, both included in KOReader. Covers and titles come from the first, and the Progress screen from the second.
+- **Language:** English and Spanish. It follows KOReader's language, or choose one in *Tools → Tapadura → Language*.
+- **Network:** optional. A Hardcover account is needed for missing books, suggestions, lists and progress sync.
 
 ## Install
 
