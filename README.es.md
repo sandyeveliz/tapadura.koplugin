@@ -5,15 +5,16 @@
 **Tus libros por universos y sagas, con los tomos que te faltan.** Tapadura es una pantalla de inicio, biblioteca y registro de lectura para [KOReader](https://github.com/koreader/koreader). Usa [Hardcover](https://hardcover.app) para saber qué libros existen, y sigue funcionando sin internet.
 
 <p align="center">
-  <img src="docs/es/home.png" width="24%" alt="Inicio: el libro que estás leyendo, los que empezaste y tu lista">
-  <img src="docs/es/universes.png" width="24%" alt="Biblioteca por universos: Tierra Media, Cosmere y Discworld">
-  <img src="docs/es/discover.png" width="24%" alt="Descubrir: libros similares y sagas para completar">
-  <img src="docs/es/progress.png" width="24%" alt="Progreso: páginas por día en el mes y meta anual">
+  <img src="docs/es/home.png" width="19%" alt="Inicio: el libro que estás leyendo, lo que sigue en tu ruta y sugerencias">
+  <img src="docs/es/path.png" width="19%" alt="Mi ruta: los libros que siguen, en tu orden">
+  <img src="docs/es/library.png" width="19%" alt="Biblioteca por título, con el abecedario al costado">
+  <img src="docs/es/book.png" width="19%" alt="La ficha de un libro que falta, con el botón para copiar título y autor">
+  <img src="docs/es/progress.png" width="19%" alt="Progreso: hoy, tus metas y el mes">
 </p>
 
 <details>
 <summary>Verlo en movimiento</summary>
-<p align="center"><img src="docs/es/tour.gif" width="370" alt="Del inicio a un universo, donde The Return of the King figura como faltante, y después Descubrir y Progreso"></p>
+<p align="center"><img src="docs/es/tour.gif" width="370" alt="Del inicio a tu ruta, el orden de lectura del Cosmere, la biblioteca, un libro que no tenés, tus metas y una en detalle"></p>
 </details>
 
 ## Qué tiene de distinto
@@ -24,10 +25,10 @@
 
 También tiene:
 
-- **Inicio:** seguir leyendo, lo que también empezaste y tu lista "Quiero leer".
-- **Favoritos:** los que marques, tengas el archivo o no.
+- **Inicio:** seguir leyendo, lo que sigue en tu ruta y sugerencias que dicen por qué aparecen.
+- **Mi ruta:** lo que querés leer después, en tu orden, mezclando sagas y libros que todavía no tenés. Seguí una saga o un universo por publicación, o anotá tu propio orden de lectura.
 - **Descubrir:** similares a lo que leés y lo que completaría tus sagas.
-- **Progreso:** páginas y tiempo por semana, mes y año, con metas.
+- **Progreso:** metas para terminar un libro en una fecha, para los libros del año y para cada día. Te dice cuántas páginas por día hacen falta y se ajusta según lo que leas, o no leas. Estadísticas por semana, mes y año.
 - **Aspecto de lectura:** la misma tipografía, tamaño, interlineado y márgenes en todos los libros.
 
 > **Versión temprana, busco quien la pruebe.** Solo lo probé en un lector, un Kindle Paperwhite 5. Si tenés un Kobo, un PocketBook o un Android, [contame cómo te fue](https://github.com/sandyeveliz/tapadura.koplugin/issues). No es un plugin oficial de Hardcover ni de KOReader.
@@ -90,19 +91,21 @@ La clave se guarda como texto común en tu lector y solo se envía a Hardcover. 
 
 ### Actualizar
 
-Copiá la carpeta `tapadura.koplugin` nueva encima de la anterior y aceptá reemplazar. No borres antes la vieja si tu clave está en `tapadura_config.lua`. Tus vínculos, favoritos y metas se guardan en otro lado.
+Copiá la carpeta `tapadura.koplugin` nueva encima de la anterior y aceptá reemplazar. No borres antes la vieja si tu clave está en `tapadura_config.lua`. Tus vínculos, tu ruta, tus órdenes de lectura y tus metas se guardan en otro lado.
 
 Dejá activado CoverBrowser, que viene con KOReader: de ahí salen portadas y títulos.
 
 ## Moverse
 
-- Tocá un libro para abrirlo. Mantenelo apretado para ver sus acciones.
+- Tocá un libro para abrirlo. Mantenelo apretado para ver su ficha: por dónde vas, cuánto te queda, por qué aparece y qué podés hacer. Si no lo tenés, copia el título y el autor, para pegarlos en cualquier campo de texto de KOReader.
+- La biblioteca va de la A a la Z por universo, saga, autor o título. Tocá una letra a la derecha para saltar a ella, y usá el filtro para ver los sin leer, las sagas con tomos que faltan o los favoritos.
 - Para volver al inicio desde un libro: menú de KOReader → **☰** → **Volver al inicio**, o el ícono del archivador.
 - Desde el explorador de archivos, la casita te trae de vuelta.
+- Para volver al inicio con un gesto: en KOReader, *Configuración → Toques y gestos → Configurador de gestos*, elegí uno y marcá *General → Abrir Tapadura*. También anda mientras leés.
 
 ## Sin internet
 
-La biblioteca, los favoritos, el progreso y la lectura no usan la red. Lo de Hardcover se muestra como quedó la última vez, y se pide en un proceso aparte que no frena la pantalla. Tapadura no enciende el Wi-Fi sola.
+La biblioteca, tu ruta, las metas, el progreso y la lectura no usan la red. Lo de Hardcover se muestra como quedó la última vez, y se pide en un proceso aparte que no frena la pantalla. Tapadura no enciende el Wi-Fi sola.
 
 Tu progreso se anota al cerrar un libro, al terminarlo y al dormir el lector. Si no hay conexión, espera en `settings/tapadura_queue.lua` y sale después.
 

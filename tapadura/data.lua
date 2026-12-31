@@ -8,7 +8,7 @@ local Match = require("tapadura/match")
 local Store = require("tapadura/store")
 local text = require("tapadura/text")
 
-local Data = { STALE = 6 * 3600, WANT = 1, READING = 2, READ = 3, PAUSED = 4, DNF = 5, IGNORED = 6 }
+local Data = { ASKED = 2, STALE = 6 * 3600, WANT = 1, READING = 2, READ = 3, PAUSED = 4, DNF = 5, IGNORED = 6 }
 
 local null = require("rapidjson").null
 local function v(x) if x ~= null then return x end end
@@ -20,7 +20,7 @@ local function bookFields()
     if lang() ~= "en" and lang():match("^%l%l$") then
         own = ' local: editions(where: {language: {code2: {_eq: "' .. lang() .. '"}}}, order_by: {users_count: desc}, limit: 1) { title }'
     end
-    return "id title release_year release_date pages cached_image contributions(limit: 2) { author { name } }" .. own
+    return "id title release_year release_date pages cached_image contributions(limit: 6) { contribution author { name } }" .. own
 end
 local SERIES = " book_series { position featured series { id name primary_books_count } }"
 
@@ -40,7 +40,9 @@ local function keep(j)
     local img = v(j.cached_image)
     b.img = img and v(img.url) or b.img
     local c = v(j.contributions)
-    b.author = c and c[1] and v(c[1].author) and c[1].author.name or b.author or ""
+    local people = {}
+    for _, p in ipairs(c or {}) do if v(p.author) then people[#people + 1] = { role = v(p.contribution), name = p.author.name } end end
+    b.author = text.writer(people) or b.author or ""
     if v(j.book_series) then
         b.series = {}
         for _, s in ipairs(j.book_series) do
@@ -173,6 +175,19 @@ local function details(ids, done)
 end
 Data.details = details
 
+-- What a book is about. Only asked for when someone looks at it: it is long, and most are never opened.
+function Data.describe(id, done)
+    HC.query("query($i: Int!) { books(where: {id: {_eq: $i}}) { description } }", { i = id }, function(d, err)
+        local b = Data.book(id)
+        if not d or not b then return done(err) end
+        local t = d.books[1] and v(d.books[1].description) or ""
+        if #t > 700 then t = t:sub(1, 700):gsub("[\192-\255][\128-\191]*$", "") .. "…" end
+        b.about = t
+        Store.flushCache()
+        done()
+    end)
+end
+
 local function seriesBooks(ids, done)
     if #ids == 0 then return done() end
     HC.query("query($i: [Int!]) { series(where: {id: {_in: $i}}) { id name primary_books_count author { name } book_series(where: {position: {_is_null: false}, compilation: {_eq: false}, book: {canonical_id: {_is_null: true}, compilation: {_eq: false}}}, order_by: [{position: asc}, {book: {users_count: desc}}], limit: 80) { position book { users_count " .. bookFields() .. " } } } }", { i = ids }, function(d, err)
@@ -223,7 +238,13 @@ function Data.refresh(force, done)
     done = done or function() end
     if Data.refreshing then return end
     if not HC.available() then return done(HC.status) end
-    if not force and os.time() - Store.cache("at", 0) < Data.STALE then return done(nil, false) end
+    local old = Store.cache("asked") ~= Data.ASKED
+    if not force and not old and os.time() - Store.cache("at", 0) < Data.STALE then return done(nil, false) end
+    if old then -- saved by a version that asked for less: once more
+        for _, b in pairs(books()) do b.detailed = nil end
+        for _, s in pairs(Store.cache("series", {})) do s.at = 0 end
+        Store.setCache("asked", Data.ASKED, true) -- now: if the connection drops, what already came is not asked for again
+    end
     Data.refreshing = true
     local function stop(err)
         Data.refreshing = false

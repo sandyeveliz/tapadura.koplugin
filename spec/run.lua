@@ -67,4 +67,32 @@ Groups.markSubgroups(fr); g = Groups.build(fr, true)
 eq(#g.universes[1].groups, 3, "tags name the trilogies"); eq(g.universes[1].groups[1].name, "Moonshaes", "in order")
 for i = 1, 2 do fr[i].hc_series = "The Moonshae Trilogy" end
 g = Groups.build(fr, true); eq(#g.universes[1].groups, 3, "Hardcover's name does not split a trilogy the file already names")
+-- alphabetical lists
+eq(text.sortKey(text.norm("The Expanse")), "expanse", "articles do not count"); eq(text.sortKey(text.norm("El Hobbit")), "hobbit", "in Spanish too"); eq(text.sortKey("it"), "it", "one word")
+eq(text.initial("1984"), "#", "numbers together"); eq(text.initial(""), "#", "nothing to sort by"); eq(text.initial("nandu"), "N", "a letter")
+local ls = text.letters({ "1984", "ana", "asi", "casa", "dado" }, 10)
+eq(#ls, 4, "only the letters there are"); eq(ls[2].label, "A", "in order"); eq(ls[2].first, 2, "where it starts"); eq(ls[2].last, 3, "and ends")
+ls = text.letters({ "1984", "ana", "asi", "casa", "dado" }, 2)
+eq(#ls, 2, "no more than fit"); eq(ls[1].label .. " " .. ls[2].label, "#-A C-D", "the ones with fewer books share"); eq(ls[2].first, 4, "from the first of them"); eq(#text.letters({}, 5), 0, "an empty list")
+g = Groups.build(books, true)
+eq(g.az.title[1].title, "La Comunidad del Anillo", "titles from A to Z"); eq(g.az.author[1].name, "Max Brooks", "authors by surname"); eq(#g.az.author, 3, "each author once")
+eq(#g.by_author["J. R. R. Tolkien"].groups, 2, "an author's series, and the rest"); eq(g.by_author["J. R. R. Tolkien"].groups[2].name, "", "the rest at the end")
+local two = Groups.build({ b("x", nil, nil, "new", "J.R.R. Tolkien"), b("y", nil, nil, "new", "J. R. R. Tolkien"), b("z"), b("w", nil, nil, "new", "Varios autores") }, true)
+eq(#two.az.author, 3, "one author written in two ways"); eq(two.az.author[3].name, "Varios autores", "not a surname"); eq(#two.by_author[""].books, 1, "a book without author")
+eq(text.writer({ { role = "Illustrator", name = "Erik Wilson" }, { role = "Author", name = "Matt Dinniman" } }), "Matt Dinniman", "the author, not the illustrator")
+eq(text.writer({ { name = "A" }, { role = "Author", name = "B" } }), "A", "no role is an author"); eq(text.writer({ { role = "Editor", name = "E" } }), "E", "better than nobody"); eq(text.writer({}), nil, "nobody")
+-- plan: pages a day
+local Plan = require("tapadura/plan")
+eq(Plan.day("2026-12-28") + 4, Plan.day("2027-01-01"), "across a year"); eq(Plan.day("2028-03-01") - Plan.day("2028-02-28"), 2, "a leap year")
+for _, s in ipairs({ "2026-01-01", "2026-12-31", "2028-02-29", "2100-03-01" }) do eq(Plan.date(Plan.day(s)), s, "there and back " .. s) end
+local t0 = Plan.day("2026-12-28")
+local carl, kings = { left = 306, by = Plan.day("2027-01-08") }, { left = 776, by = Plan.day("2027-03-15") }
+eq(Plan.need({ kings, carl }, t0), 26, "the first to end sets the pace"); eq(carl.rate, 26, "its own pace"); eq(kings.rate, 12, "the next one starts after it")
+eq(Plan.need({ { left = 10, by = t0 + 9 }, { left = 990, by = t0 + 19 } }, t0), 50, "a long one later weighs more")
+eq(Plan.need({ { left = 100, by = t0 - 1 } }, t0), 0, "a late one does not count"); eq(Plan.need({}, t0), 0, "without goals")
+local same = { { left = 50, by = t0 + 4 }, { left = 50, by = t0 + 4 } }
+eq(Plan.need(same, t0), 20, "two for the same day"); eq(same[2].rate, 10, "each its part")
+eq(Plan.need({ { left = 30, by = t0 } }, t0), 30, "for today")
+eq(Plan.behind(306, 306, t0, t0 + 11, t0), 0, "the first day is on time"); eq(Plan.behind(306, 228, t0, t0 + 11, t0 + 6), 3, "stopped for days"); eq(Plan.behind(300, 100, t0, t0 + 9, t0 + 3), -3, "ahead")
+eq(Plan.ends(228, 25.5, t0 + 6), t0 + 14, "the same pace, a later day"); eq(Plan.ends(0, 10, t0), t0, "nothing left")
 print(string.format("tests: %d, failures: %d", n, bad)); os.exit(bad == 0 and 0 or 1)

@@ -23,13 +23,24 @@ function Tapadura:init()
         session.files_closed = nil
         local asked = session.go_home
         session.go_home = nil
-        if asked then UIManager:nextTick(function() self:start(true) end)
-        elseif Store.opt("autostart", true) and not moved then UIManager:nextTick(function() self:start() end) end
+        if asked or (Store.opt("autostart", true) and not moved) then
+            -- back from a book: see onShow. The first time KOReader still has its own things to put on screen.
+            if session.started then self.start_on_show = { asked } else UIManager:nextTick(function() self:start(asked) end) end
+        end
         if Store.opt("autostart", true) then
             -- the house in the file browser comes back here: there is always a way home
             self.ui.onHome = function() UIManager:nextTick(function() self:start(true) end); return true end
         end
     end
+end
+
+--[[ Sent while the file browser is being shown and before anything is painted: the home goes on top
+    now, so one goes from the book to the home without seeing the file browser. If it fails, the file
+    browser is already there. ]]
+function Tapadura:onShow()
+    local s = self.start_on_show
+    self.start_on_show = nil
+    if s then self:start(s[1]) end
 end
 
 --[[ The home lives on top of KOReader's file browser and cannot outlive it. "Exit" closes the file
@@ -82,12 +93,15 @@ function Tapadura:start(force)
         })
         return
     end
+    Tapadura.refreshClosed()
     local first = not session.started
     session.started = true
     if first then Store.setOpt("starting", true) end
     local ok, err = xpcall(function() return require("tapadura/home").show() end, debug.traceback)
     if not ok then
         logger.err("Tapadura: could not start:", err)
+        local H = package.loaded["tapadura/home"]
+        if type(H) == "table" then H.instance = nil end -- or the house icon would think it is still open
         Store.setOpt("starting", nil)
         UIManager:show(InfoMessage:new{ text = _("Tapadura could not be shown. The file browser works as always."), timeout = 6 })
         return
@@ -167,18 +181,24 @@ function Tapadura:learnLook()
     if self.ui.document and self.ui.rolling then pcall(function() require("tapadura/look").learn(self.ui) end) end
 end
 
+-- What was read in the book just closed. Once: before the home is drawn, or on the next tick if it is not.
+function Tapadura.refreshClosed()
+    local file = session.closed
+    session.closed = nil
+    local L = package.loaded["tapadura/library"]
+    if not file or not L or not L.books then return end
+    require("tapadura/stats").changed()
+    if L.by_file[file] then pcall(L.refreshBook, file) else L.stale = true end
+    return true
+end
+
 function Tapadura:onCloseDocument()
     self:learnLook()
     self:keep()
-    local file = self.ui.document and self.ui.document.file
+    session.closed = self.ui.document and self.ui.document.file
     UIManager:nextTick(function()
-        local L = package.loaded["tapadura/library"]
-        if L and L.books and file then
-            require("tapadura/stats").changed()
-            if L.by_file[file] then pcall(L.refreshBook, file) else L.stale = true end
-            local H = package.loaded["tapadura/home"]
-            if H and H.instance then H.instance:update() end
-        end
+        local H = package.loaded["tapadura/home"]
+        if Tapadura.refreshClosed() and H and H.instance then H.instance:update() end
     end)
     flushSoon(2)
 end

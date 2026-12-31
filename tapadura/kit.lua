@@ -43,6 +43,13 @@ function Kit.text(t, size, o)
         fgcolor = o.gray and GRAY or BLACK, padding = o.padding or 0 }
 end
 
+function Kit.lineHeight(size)
+    local t = Kit.text("Ag", size)
+    local h = t:getSize().h
+    t:free()
+    return h
+end
+
 -- a paragraph, at most o.lines lines
 function Kit.para(t, size, w, o)
     o = o or {}
@@ -73,6 +80,17 @@ function Kit.box(child, o)
     o = o or {}
     return FrameContainer:new{ bordersize = o.border or 0, padding = o.pad or 0, padding_left = o.padx, padding_right = o.padx, margin = 0, radius = 0, background = o.bg or WHITE, color = BLACK, width = o.w, height = o.h, child }
 end
+
+-- The same, white on black
+local Inverted = Widget:extend{}
+function Inverted:getSize() return self.child:getSize() end
+function Inverted:paintTo(bb, x, y)
+    local s = self.child:getSize()
+    self.child:paintTo(bb, x, y)
+    bb:invertRect(x, y, s.w, s.h)
+end
+function Inverted:free() if self.child.free then self.child:free() end end
+function Kit.inverted(child) return Inverted:new{ child = child } end
 
 -- Rule ----------------------------------------------------------------------
 local Rule = Widget:extend{ w = 0, h = 1, color = BLACK }
@@ -161,10 +179,10 @@ function Kit.icon(name, size)
     return ImageWidget:new{ file = plugin_dir .. "/icons/" .. name .. ".svg", width = size, height = size, alpha = true, is_icon = true }
 end
 
--- Button: { text | icon, on = pressed look, tap, w, h }
+-- Button: { text | icon, on = pressed look, tap, w, h, inset = room kept at the sides when w is given }
 function Kit.button(o)
     local h = o.h or S(44)
-    local inner = o.icon and Kit.icon(o.icon, o.icon_size or S(22)) or Kit.text(o.text, o.size or 15, { bold = true, w = o.w and o.w - S(12) or o.max_w })
+    local inner = o.icon and Kit.icon(o.icon, o.icon_size or S(22)) or Kit.text(o.text, o.size or 15, { bold = true, w = o.w and o.w - (o.inset or S(12)) or o.max_w })
     local w = o.w or inner:getSize().w + 2 * (o.padx or S(14))
     local b = o.border or math.max(1, S(2))
     if o.plain or o.on then b = 0 end -- the pressed look is the whole button inverted
