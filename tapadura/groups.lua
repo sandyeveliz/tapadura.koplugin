@@ -1,4 +1,5 @@
 -- Series and universes from the local library, plus what Hardcover knows about linked books.
+local Match = require("tapadura/match")
 local text = require("tapadura/text")
 local universes = require("tapadura/universes")
 
@@ -33,7 +34,8 @@ local function byIndex(a, b)
 end
 
 --[[ build(books) -> { series = {list}, universes = {list}, loose = {books} }
-    A group: { name, books (sorted), read, author, universe, groups (universes only) } ]]
+    A group: { name, books (sorted), read, author, universe, groups (universes and authors) }
+    Also az = { universe, series, author, title }: the same in alphabetical order, with keys[x] to sort by. ]]
 function Groups.build(books, spanish)
     local series, universe, loose = {}, {}, {}
     local slist, ulist = {}, {}
@@ -107,7 +109,64 @@ function Groups.build(books, spanish)
     table.sort(slist, bigFirst)
     table.sort(ulist, bigFirst)
     table.sort(loose, function(a, b) return a.title < b.title end)
-    return { series = slist, universes = ulist, loose = loose, by_series = series, by_universe = universe }
+    local authors, by_author = Groups.authors(books)
+    local az = { universe = {}, series = {}, author = {}, title = {}, keys = {} }
+    local function fill(kind, list, key)
+        for i, x in ipairs(list) do az[kind][i] = x; az.keys[x] = key(x) end
+        table.sort(az[kind], function(a, b)
+            local ka, kb = az.keys[a], az.keys[b]
+            if ka ~= kb then return ka < kb end
+            return (a.file or a.name) < (b.file or b.name)
+        end)
+    end
+    local function byName(g) return text.sortKey(text.norm(g.name)) end
+    fill("universe", ulist, byName)
+    fill("series", slist, byName)
+    fill("author", authors, function(g)
+        local n = text.norm(g.name)
+        return Match.anonymous(g.name) and n or text.surname(g.name) .. " " .. n
+    end)
+    fill("title", books, function(b) return text.sortKey(b._norm and b._norm[2] or text.norm(b.title)) end)
+    return { series = slist, universes = ulist, loose = loose, by_series = series, by_universe = universe, by_author = by_author, az = az }
+end
+
+-- By first author, each with its series and then the rest. The same name may be written in several ways.
+local first = {}
+function Groups.authors(books)
+    local list, by_key, by_name = {}, {}, {}
+    for _, b in ipairs(books) do
+        local raw = b.authors or ""
+        local seen = first[raw] -- kept: this runs each time the library is grouped
+        if not seen then
+            local n = text.firstAuthor(raw)
+            seen = { n, text.norm(n) }
+            first[raw] = seen
+        end
+        local name, key = seen[1], seen[2]
+        local a = by_key[key]
+        if not a then
+            a = { kind = "author", name = name, books = {}, read = 0, sub = {}, groups = {} }
+            by_key[key], by_name[name] = a, a
+            list[#list + 1] = a
+        end
+        a.books[#a.books + 1] = b
+        if b.state == "read" then a.read = a.read + 1 end
+        local s = b.series or ""
+        if not a.sub[s] then a.sub[s] = { name = s, books = {} }; a.groups[#a.groups + 1] = a.sub[s] end
+        table.insert(a.sub[s].books, b)
+    end
+    for _, a in ipairs(list) do
+        table.sort(a.groups, function(x, y)
+            if (x.name == "") ~= (y.name == "") then return y.name == "" end
+            return x.name < y.name
+        end)
+        a.books = {}
+        for _, g in ipairs(a.groups) do
+            table.sort(g.books, byIndex)
+            for _, b in ipairs(g.books) do a.books[#a.books + 1] = b end
+        end
+    end
+    return list, by_name
 end
 
 -- Tags shared by 2+ books of one series but not by all of it name a sub-series.

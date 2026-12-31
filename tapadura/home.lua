@@ -11,9 +11,11 @@ local logger = require("logger")
 local _ = require("tapadura/i18n")
 local Covers = require("tapadura/covers")
 local Data = require("tapadura/data")
+local Goals = require("tapadura/goals")
 local HC = require("tapadura/hc")
 local Kit = require("tapadura/kit")
 local Library = require("tapadura/library")
+local Path = require("tapadura/path")
 local Stats = require("tapadura/stats")
 local Store = require("tapadura/store")
 local Sync = require("tapadura/sync")
@@ -25,7 +27,7 @@ local Home = FocusManager:extend{ name = "tapadura", covers_fullscreen = true, t
 Home.instance = nil
 Home.CAPTION = 24 -- height of the line under a cover
 
-local TABS = { { "home", "home", "Home" }, { "favorites", "star", "Favorites" }, { "library", "library", "Library" }, { "discover", "discover", "Discover" }, { "progress", "progress", "Progress" } }
+local TABS = { { "home", "home", "Home" }, { "path", "path", "My path" }, { "library", "library", "Library" }, { "discover", "discover", "Discover" }, { "progress", "progress", "Progress" } }
 
 function Home:init()
     self.pages, self.stack = {}, {}
@@ -61,14 +63,15 @@ function Home:measure()
 end
 
 -- How many covers of about `target` fit, and their exact width
-function Home:columns(target, gap, min, max_w)
+function Home:columns(target, gap, min, max_w, total)
+    total = total or self.cw
     max_w = math.max(max_w, S(40))
     target = math.min(target, max_w)
-    local n = math.max(min, math.floor((self.cw + gap) / (target + gap)))
-    local w = math.floor((self.cw - gap * (n - 1)) / n)
+    local n = math.max(min, math.floor((total + gap) / (target + gap)))
+    local w = math.floor((total - gap * (n - 1)) / n)
     if w > max_w then
         w = max_w
-        if n > 1 then gap = math.min(math.floor((self.cw - n * w) / (n - 1)), gap * 2) end
+        if n > 1 then gap = math.min(math.floor((total - n * w) / (n - 1)), gap * 2) end
     end
     return { n = n, w = w, gap = gap, h = math.floor(w * 1.5) }
 end
@@ -170,7 +173,7 @@ function Home:stateOf(x)
 end
 
 -- A cover with its caption. x: local book or Hardcover book. own: the local file of x, if any
-function Home:cell(x, col, caption, strong, bar)
+function Home:cell(x, col, caption, strong, bar, why, tap)
     local w = col.w
     local c = Kit.v{ Covers.any(x, w) }
     if bar then c[#c + 1] = Kit.gap(S(3)); c[#c + 1] = Kit.bar(w, S(6), x.pct) end
@@ -178,7 +181,7 @@ function Home:cell(x, col, caption, strong, bar)
         c[#c + 1] = Kit.gap(S(3))
         c[#c + 1] = Kit.text(caption, col.w > S(85) and 14 or 13, { bold = strong, gray = not strong, w = w })
     end
-    return self:touch(c, function() self:open(x) end, function() self:actions(x) end)
+    return self:touch(c, tap or function() self:open(x) end, function() self:actions(x, why) end)
 end
 
 function Home:rowHeight(col, bar) return S(40) + S(6) + col.h + S(Home.CAPTION) + (bar and S(9) or 0) end
@@ -187,7 +190,7 @@ function Home:rowHeight(col, bar) return S(40) + S(6) + col.h + S(Home.CAPTION) 
 function Home:row(title, sub, items, col, key, o)
     o = o or {}
     local n = math.max(1, math.ceil(#items / col.n))
-    local right = n > 1 and self:arrows(key, n) or Kit.space(0)
+    local right = o.more and self:button{ text = o.more[1], size = 14, h = S(40), tap = o.more[2] } or n > 1 and self:arrows(key, n) or Kit.space(0)
     local tw = self.cw - right:getSize().w - S(10)
     local t = Kit.text(title, 18, { bold = true, w = sub and math.floor(tw * 0.75) or tw })
     if o.tap then t = Kit.v{ t, Kit.rule(t:getSize().w, S(2)) } end
@@ -201,7 +204,7 @@ function Home:row(title, sub, items, col, key, o)
     for i = (p - 1) * col.n + 1, math.min(#items, p * col.n) do
         local it = items[i]
         if #line > 0 then line[#line + 1] = Kit.space(col.gap) end
-        line[#line + 1] = it.widget and it.widget() or self:cell(it.x, col, it.caption, it.strong, it.bar)
+        line[#line + 1] = it.widget and it.widget() or self:cell(it.x, col, it.caption, it.strong, it.bar, it.why, it.tap)
     end
     self:newLine()
     local group = Kit.box(Kit.v{ Kit.left(self.cw, S(40), Kit.spread(self.cw, head, right)), Kit.gap(S(6)), line }) -- a frame knows where it was painted
@@ -263,9 +266,9 @@ end
 
 function Home:view_home()
     local reading = Library.reading()
-    local goal_day = Stats.dayGoal()
     local ok, today = pcall(Stats.today)
     today = ok and today or 0
+    local goal_day = Goals.today().target
     local gw = S(150)
     local gt = Kit.text(_("Today: %1 of %2 pages", today, goal_day), 13, { bold = true })
     gw = math.max(gw, gt:getSize().w)
@@ -287,7 +290,18 @@ function Home:view_home()
             if sl then info[#info + 1] = Kit.gap(S(2)); info[#info + 1] = Kit.text(sl, 15, { gray = true, w = w }) end
             local pages = b.pages
             local pos = pages and pages > 0 and _("Page %1 of %2 (%3)", math.max(1, math.floor(pages * b.pct + 0.5)), pages, pct(b)) or pct(b)
-            local btn = self:button{ text = _("Keep reading"), size = 16, h = S(46), padx = S(20), on = true, tap = function() self:open(b) end }
+            local left = self:timeLeft(b)
+            if left then
+                local all = Kit.text(pos .. " · " .. _("%1 left", left), 15)
+                if all:getSize().w <= w then pos = pos .. " · " .. _("%1 left", left) end
+                all:free()
+            end
+            local go_on = self:button{ text = _("Keep reading"), size = 16, h = S(46), padx = S(20), on = true, tap = function() self:open(b) end }
+            local btn = Kit.h{ go_on }
+            if #reading > 1 then
+                local o = Kit.button{ text = _("Others started (%1)", #reading - 1), size = 14, h = S(46), padx = S(12), tap = function() self:push{ view = "started" } end }
+                if go_on:getSize().w + S(10) + o:getSize().w <= w then btn[2] = Kit.space(S(10)); btn[3] = o; self.line[#self.line + 1] = o; btn:resetLayout() else o:free() end
+            end
             local low = Kit.v{ Kit.bar(w, S(12), b.pct, S(2)), Kit.gap(S(4)), Kit.text(pos, 15, { w = w }), Kit.gap(S(8)), btn }
             local free = math.max(S(4), h - info:getSize().h - low:getSize().h)
             local cover = self:touch(Covers.own(b, cover_w), function() self:open(b) end, function() self:actions(b) end)
@@ -303,26 +317,25 @@ function Home:view_home()
         end }
     end
     local rh = self:rowHeight(self.big)
-    if #reading > 1 then
+    local next_up = {}
+    for i, e in ipairs(Path.list()) do
+        local x = Path.book(e)
+        local st, strong = self:stateOf(x)
+        next_up[i] = { x = x, caption = i .. " · " .. (x.file and x.state == "new" and _("Have") or st), strong = strong }
+    end
+    local function mine() self.path_tab = 1; self:go("path") end
+    if #next_up > 0 then
+        sections[#sections + 1] = { h = rh, build = function() return self:row(_("What's next"), _("from your path"), next_up, self.big, "h_path", { more = { _("See it all"), mine } }) end }
+    else
+        sections[#sections + 1] = { h = S(100), build = function() return self:notice(_("Choose what to read next, in the order you like."), _("Build my path"), mine) end }
+    end
+    local ideas = self:suggestions(self.big.n * 4)
+    if #ideas > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("Suggestions"), nil, ideas, self.big, "h_ideas") end } end
+    if #reading > 1 then -- also as covers where there is room for a third row
         local items = {}
         for i = 2, #reading do items[#items + 1] = { x = reading[i], caption = pct(reading[i]) } end
         sections[#sections + 1] = { h = rh, build = function() return self:row(_("Also started"), nil, items, self.big, "h_started") end }
     end
-    local want = Data.want()
-    if #want > 0 then
-        local owned, items = Data.owned(), {}
-        for _i, h in ipairs(want) do
-            local own = owned[h.id]
-            if not own or own.state == "new" then items[#items + 1] = { x = own or h, caption = own and _("You have it") or lack(h), strong = not own } end
-        end
-        if #items > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("To read next"), _("your Hardcover list"), items, self.big, "h_want") end } end
-    end
-    local nxt = {}
-    for _i, x in ipairs(Library.nextInSeries()) do
-        local cap = x.after and (x.after.index and _("After %1", (tostring(x.after.index):gsub("%.0$", ""))) or _("Next")) or _("First of %1", x.of)
-        nxt[#nxt + 1] = { x = x.book, caption = cap }
-    end
-    if #nxt > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("Next in your series"), nil, nxt, self.big, "h_next") end } end
     local body, n = self:flow(sections, "home")
     return { title = _("Reading"), right = show_goal and goal or nil, body = body, pages = n, key = "home" }
 end
@@ -343,16 +356,17 @@ function Home:favorites()
     return list
 end
 
-function Home:toggle(key)
-    local list = Store.opt("list_" .. key, key == "all")
+function Home:toggle(key, default)
+    local list = Store.opt("list_" .. key, default or false)
     local set = function(v) return function() Store.setOpt("list_" .. key, v); self:update() end end
     return Kit.h{ self:button{ icon = "library", icon_size = S(20), w = S(44), h = S(42), on = not list, tap = set(false) }, self:button{ icon = "list", icon_size = S(20), w = S(44), h = S(42), on = list, tap = set(true) } }, list
 end
 
--- list line: tiny cover, title, state / metadata, file name
-function Home:line_item(x, title, meta, right, file, strong, tap, hold)
+-- list line: tiny cover, title, state / metadata, file name. full: its width
+function Home:line_item(x, title, meta, right, file, strong, tap, hold, full)
+    full = full or self.cw
     local h, cw = S(46), S(27)
-    local w = self.cw - cw - S(12)
+    local w = full - cw - S(12)
     local r = Kit.text(right or "", 14, { bold = strong })
     local t = Kit.text(title, 16, { bold = true, w = w - r:getSize().w - S(12) })
     local m = Kit.text(meta or "", 13, { w = file and math.floor(w * 0.6) or w })
@@ -361,7 +375,7 @@ function Home:line_item(x, title, meta, right, file, strong, tap, hold)
         local f = Kit.text(file, 11, { gray = true, w = math.max(S(20), w - m:getSize().w - S(14)) })
         low = Kit.spread(w, m, f)
     end
-    local c = Kit.v{ Kit.left(self.cw, h - 1, Kit.h{ Covers.any(x, cw), Kit.space(S(12)), Kit.v{ Kit.spread(w, t, r), Kit.gap(S(1)), low } }), Kit.rule(self.cw, 1, Kit.LINE) }
+    local c = Kit.v{ Kit.left(full, h - 1, Kit.h{ Covers.any(x, cw), Kit.space(S(12)), Kit.v{ Kit.spread(w, t, r), Kit.gap(S(1)), low } }), Kit.rule(full, 1, Kit.LINE) }
     local ti = self:touch(c, tap or function() self:open(x) end, hold or function() self:actions(x) end)
     self:newLine()
     return ti
@@ -374,47 +388,6 @@ function Home:metaOf(b)
     elseif b.series and b.series[1] then s = b.series[1].name end
     if s then return a ~= "" and a .. " · " .. s or s end
     return a .. (b.universe and " · " .. b.universe or "")
-end
-
--- a page of books, as covers or as a list
-function Home:shelf(books, key, list, avail)
-    avail = avail or self.body_h
-    local per
-    if list then per = math.max(1, math.floor(avail / S(46)))
-    else
-        local rh = self.big.h + S(Home.CAPTION) + S(10)
-        per = self.big.n * math.max(1, math.floor((avail + S(10)) / rh))
-    end
-    local n = math.max(1, math.ceil(#books / per))
-    local p = self:page(key, n)
-    local v, line = Kit.v{}, nil
-    for i = (p - 1) * per + 1, math.min(#books, p * per) do
-        local b = books[i]
-        local st, strong = self:stateOf(b)
-        if list then
-            v[#v + 1] = self:line_item(b, b.title, self:metaOf(b), st, b.name, strong)
-        else
-            if not line or #line >= self.big.n * 2 - 1 then
-                if line then v[#v + 1] = Kit.gap(S(10)); self:newLine() end
-                line = Kit.h{ align = "top" }
-                v[#v + 1] = line
-            end
-            if #line > 0 then line[#line + 1] = Kit.space(self.big.gap) end
-            line[#line + 1] = self:cell(b, self.big, st, strong)
-        end
-    end
-    self:newLine()
-    return v, n
-end
-
-function Home:view_favorites()
-    local tg, list = self:toggle("fav")
-    local books = self:favorites()
-    local hint = Kit.para(_("To add or remove one, press and hold any book. You can also mark the ones you don't have yet."), 15, self.cw, { gray = true, lh = 0.35 })
-    local hh = hint:getSize().h + S(14)
-    local body, n = self:shelf(books, "fav", list, self.body_h - hh)
-    local v = Kit.v{ body, Kit.gap(#books > 0 and S(14) or 0), hint }
-    return { title = _("Favorites"), right = tg, body = v, pages = n, key = "fav" }
 end
 
 function Home:booksLabel(g)
@@ -478,19 +451,119 @@ function Home:groupRow(g, key)
     return self:row(g.name, sub, items, self.small, key, { tap = function() self:push{ view = "group", group = g.name, kind = g.kind } end })
 end
 
+-- What the filter lets through
+function Home:filterFor(filter)
+    if filter == "unread" then return function(b) return b.state == "new" end
+    elseif filter == "reading" or filter == "read" then return function(b) return b.state == filter end
+    elseif filter == "favorites" then return function(b) return self:isFavorite(b) end
+    elseif filter == "loose" then return function(b) return not b.series or b.series == "" end
+    elseif filter == "missing" then
+        local gaps = {}
+        return function(b)
+            local g = b.series and Library.groups.by_series[b.series]
+            if not g then return false end
+            if gaps[g] == nil then local _items, missing = self:withGaps(g); gaps[g] = #missing > 0 end
+            return gaps[g]
+        end
+    end
+end
+
+-- A line of the library: a universe, a series or an author
+function Home:groupEntry(g)
+    local e = { book = g.books[1], title = g.name ~= "" and g.name or _("Unknown author"), right = #g.books == 1 and _("1 book") or _("%1 books", #g.books) }
+    if g.kind == "series" then
+        e.meta = (g.nauthors > 1 and "" or g.author or "") .. (g.universe and ((g.nauthors > 1 or not g.author) and "" or " · ") .. g.universe or "")
+        local _items, missing, total = self:withGaps(g)
+        if #missing > 0 then e.right, e.strong = _("%1 of %2", #g.books, total), true end
+    else
+        local t = {}
+        for _i, s in ipairs(g.groups) do if s.name ~= "" and #t < 4 then t[#t + 1] = s.name end end
+        e.meta = #t > 0 and table.concat(t, ", ") or g.books[1].title
+    end
+    e.tap = function() self:push{ view = "group", group = g.name, kind = g.kind } end
+    return e
+end
+function Home:bookEntry(b)
+    local st, strong = self:stateOf(b)
+    return { book = b, title = b.title, meta = self:metaOf(b), right = st, strong = strong }
+end
+
+-- A cover with a name and a line under it. A group has a thick edge, like a pile of books.
+function Home:tile(e, col)
+    local edge = e.tap and S(4) or 0
+    local c = Kit.v{ Covers.any(e.book, col.w - edge) }
+    if e.tap then c = Kit.v{ Kit.h{ align = "top", c, Kit.rule(edge, math.floor((col.w - edge) * 1.5)) } } end
+    c[#c + 1] = Kit.gap(S(3))
+    c[#c + 1] = Kit.text(e.title, 13, { bold = true, w = col.w })
+    c[#c + 1] = Kit.text(e.right, 13, { bold = e.strong, gray = not e.strong, w = col.w })
+    return self:touch(c, e.tap or function() self:open(e.book) end, e.tap or function() self:actions(e.book) end)
+end
+
+--[[ A long alphabetical list with its letters down the right side: a tap on one goes to its page.
+    items: sorted; keys[item]: what they are sorted by; entry(item): only asked for what is on the page. ]]
+function Home:indexed(items, keys, entry, key, list, avail)
+    local strip_w = S(34)
+    local w = self.cw - strip_w - S(10)
+    local col, per, row_h
+    local function measure()
+        if list then per = math.max(1, math.floor(avail / S(46))); return end
+        col = self:columns(S(80), S(12), 3, math.floor(avail * 0.6 / 1.5), w)
+        row_h = col.h + S(3) + 2 * Kit.lineHeight(13) + S(10)
+        per = col.n * math.max(1, math.floor((avail + S(10)) / row_h))
+    end
+    measure()
+    local strip = #items > per
+    if not strip then w = self.cw; measure() end
+    local n = math.max(1, math.ceil(#items / per))
+    local p = self:page(key, n)
+    local from, to = (p - 1) * per + 1, math.min(#items, p * per)
+    local v = Kit.v{}
+    if list then
+        for i = from, to do
+            local e = entry(items[i])
+            v[#v + 1] = self:line_item(e.book, e.title, e.meta, e.right, nil, e.strong, e.tap, e.tap, w)
+        end
+    else
+        for i = from, to, col.n do
+            if #v > 0 then v[#v + 1] = Kit.gap(S(10)) end
+            local line = Kit.h{ align = "top" }
+            for k = i, math.min(to, i + col.n - 1) do
+                if #line > 0 then line[#line + 1] = Kit.space(col.gap) end
+                line[#line + 1] = self:tile(entry(items[k]), col)
+            end
+            self:newLine()
+            v[#v + 1] = line
+        end
+    end
+    if not strip then return v, n end
+    local ks = {}
+    for i, x in ipairs(items) do ks[i] = keys[x] end
+    local letters = text.letters(ks, math.floor(avail / S(24)))
+    local h = math.min(S(52), math.floor(avail / #letters))
+    local side = Kit.v{}
+    for _i, l in ipairs(letters) do
+        side[#side + 1] = self:button{ text = l.label, size = l.from and 12 or 16, w = strip_w, inset = S(2), h = h, plain = true, on = l.first <= to and l.last >= from,
+            tap = function() self.pages[key] = math.ceil(l.first / per); self:update() end }
+    end
+    self:newLine()
+    v[#v + 1] = Kit.rule(w, 0) -- as wide as the lines, however short the names
+    return Kit.h{ align = "top", v, Kit.space(S(8)), Kit.rule(S(2), h * #letters), side }, n
+end
+
+local LIB_VIEWS = { { "universe", "Universes" }, { "series", "Series" }, { "author", "Authors" }, { "title", "Titles" } }
 function Home:view_library()
     local G = Library.get() and Library.groups
-    local names = { { "universe", _("Universes"), G.universes }, { "series", _("Series"), G.series }, { "loose", _("Loose"), G.loose }, { "all", _("All"), nil } }
     local view = self.lib_view
+    if not G.az[view] then view = "title" end -- views of earlier versions
     if view == "universe" and #G.universes == 0 then view = "series" end
-    local chips, data = Kit.h{}, nil
-    for _i, x in ipairs(names) do
+    if view == "series" and #G.series == 0 then view = "title" end
+    local chips = Kit.h{}
+    for _i, x in ipairs(LIB_VIEWS) do
         if #chips > 0 then chips[#chips + 1] = Kit.space(S(7)) end
-        chips[#chips + 1] = self:button{ text = x[2], on = view == x[1], padx = S(11), size = 14, tap = function() self.lib_view = x[1]; Store.setOpt("lib_view", x[1]); self:update() end }
-        if x[1] == view then data = x[3] end
+        chips[#chips + 1] = self:button{ text = _(x[2]), on = view == x[1], padx = S(11), size = 14, tap = function() self.lib_view = x[1]; Store.setOpt("lib_view", x[1]); self:update() end }
     end
     local filter = Store.opt("filter", "all")
-    local tg, list = self:toggle(view)
+    local tg, list = self:toggle(view, true)
     local right = Kit.h{ self:button{ icon = "filter", icon_size = S(22), w = S(42), plain = filter == "all", on = filter ~= "all", tap = function() self:askFilter() end }, Kit.space(S(4)), tg }
     local bar
     local bar_h = S(44)
@@ -500,47 +573,20 @@ function Home:view_library()
     else bar = Kit.spread(self.cw, chips, right) end
     self:newLine()
     local avail = self.body_h - bar_h - S(10)
-    local function pass(b)
-        return filter == "all" or (filter == "unread" and b.state == "new") or (filter == "reading" and b.state == "reading") or (filter == "read" and b.state == "read")
+    local items, pass = G.az[view], self:filterFor(filter)
+    if pass then
+        items = {}
+        for _i, x in ipairs(G.az[view]) do
+            local hit = x.file and pass(x)
+            for _j, b in ipairs(x.books or {}) do if pass(b) then hit = true; break end end
+            if hit then items[#items + 1] = x end
+        end
     end
     local body, n
-    if view == "all" or view == "loose" then
-        local books = {}
-        for _i, b in ipairs(view == "all" and Library.recentFirst() or data) do if pass(b) then books[#books + 1] = b end end
-        body, n = self:shelf(books, "lib_" .. view, list, avail)
+    if #items == 0 and pass then
+        body = self:message(_("Nothing here with this filter"), "", { { _("Show everything"), function() Store.setOpt("filter", "all"); self.pages = {}; self:update() end } })
     else
-        local groups = {}
-        for _i, g in ipairs(data) do
-            local hit = filter == "all"
-            if not hit then for _j, b in ipairs(g.books) do if pass(b) then hit = true; break end end end
-            if hit then groups[#groups + 1] = g end
-        end
-        if list then
-            local per = math.max(1, math.floor(avail / S(46)))
-            n = math.max(1, math.ceil(#groups / per))
-            local p = self:page("lib_" .. view, n)
-            body = Kit.v{}
-            for i = (p - 1) * per + 1, math.min(#groups, p * per) do
-                local g = groups[i]
-                local meta
-                if g.kind == "universe" then
-                    local t = {}
-                    for _j, s in ipairs(g.groups) do if s.name ~= "" and #t < 4 then t[#t + 1] = s.name end end
-                    meta = table.concat(t, ", ")
-                else meta = (g.nauthors > 1 and "" or g.author or "") .. (g.universe and ((g.nauthors > 1 or not g.author) and "" or " · ") .. g.universe or "") end
-                local r = #g.books == 1 and _("1 book") or _("%1 books", #g.books)
-                if g.kind == "series" then
-                    local _i2, missing, total = self:withGaps(g)
-                    if #missing > 0 then r = #missing == 1 and _("%1 of %2, 1 missing", #g.books, total) or _("%1 of %2, %3 missing", #g.books, total, #missing) end
-                end
-                local go = function() self:push{ view = "group", group = g.name, kind = g.kind } end
-                body[#body + 1] = self:line_item(g.books[1], g.name, meta, r, nil, false, go, go)
-            end
-        else
-            local sections, h = {}, self:rowHeight(self.small)
-            for _i, g in ipairs(groups) do sections[#sections + 1] = { h = h, build = function() return self:groupRow(g, "g_" .. g.kind .. g.name) end } end
-            body, n = self:flow(sections, "lib_" .. view, avail, S(8))
-        end
+        body, n = self:indexed(items, G.az.keys, function(x) return x.file and self:bookEntry(x) or self:groupEntry(x) end, "lib_" .. view, list, avail)
     end
     return { title = _("Library"), body = Kit.v{ bar, Kit.gap(S(10)), body }, pages = n, key = "lib_" .. view }
 end
@@ -586,10 +632,10 @@ end
 
 function Home:view_group(v)
     local G = Library.get() and Library.groups
-    local g = (v.kind == "universe" and G.by_universe or G.by_series)[v.group]
+    local g = (v.kind == "universe" and G.by_universe or v.kind == "author" and G.by_author or G.by_series)[v.group]
     if not g then return { title = v.group, back = true, body = Kit.v{} } end
     local col = self.small
-    local sections = {}
+    local sections, want_them = {}, nil
     local line_h = col.h + S(22)
     local function books_line(items)
         local l = Kit.h{ align = "top" }
@@ -617,14 +663,14 @@ function Home:view_group(v)
             blocks[#blocks + 1] = bl
         end
     end
-    if g.kind == "universe" then
+    if g.kind ~= "series" then
         for _i, s in ipairs(g.groups) do
             local items, whole = {}, G.by_series[s.name]
             if whole and #whole.books == #s.books then items = self:withGaps(whole) -- with what is missing
             else
                 for i, b in ipairs(s.books) do
                     local st, strong = self:stateOf(b)
-                    items[i] = { x = b, caption = b.state == "new" and tostring(i) or st, strong = strong }
+                    items[i] = { x = b, caption = b.state ~= "new" and st or s.name == "" and _("Have") or tostring(i), strong = strong }
                 end
             end
             add(s.name == "" and _("Standalone") or s.name, items)
@@ -632,9 +678,15 @@ function Home:view_group(v)
     else
         local items, missing = self:withGaps(g)
         add(self:booksLabel(g), items)
-        if #missing > 0 then
-            sections[1] = { h = S(48), build = function() local b = self:button{ text = wantText(#missing), tap = function() self:wantAll(missing) end }; self:newLine(); return b end }
-        end
+        if #missing > 0 then want_them = missing end
+    end
+    if g.kind ~= "author" and #g.books + #(want_them or {}) > 1 then
+        sections[1] = { h = S(48), build = function()
+            local h = Kit.h{ self:button{ text = _("Reading order"), tap = function() self:push{ view = "order", order = Path.order(g.kind, g.name) or { kind = g.kind, name = g.name, sort = g.kind == "series" and "series" or "published" } } end } }
+            if want_them then h[2] = Kit.space(S(10)); h[3] = self:button{ text = wantText(#want_them), tap = function() self:wantAll(want_them) end } end
+            self:newLine()
+            return h
+        end }
     end
     -- short groups share a line
     local sep = S(26)
@@ -671,7 +723,7 @@ function Home:view_group(v)
         end
     end
     local body, n = self:flow(sections, "group" .. g.name, nil, S(10))
-    return { title = g.name, back = true, body = body, pages = n, key = "group" .. g.name, note = _("%1 of %2 read", g.read, #g.books) }
+    return { title = g.name ~= "" and g.name or _("Unknown author"), back = true, body = body, pages = n, key = "group" .. g.name, note = _("%1 of %2 read", g.read, #g.books) }
 end
 
 function Home:notice(t, label, tap)
@@ -709,18 +761,18 @@ function Home:view_discover()
     end
     local owned, sections = Data.owned(), {}
     local rh = self:rowHeight(self.big)
-    local function item(h, cap)
+    local function item(h, why)
         local own = owned[h.id]
-        return { x = own or h, caption = own and _("You have it") or cap or lack(h), strong = not own }
+        return { x = own or h, caption = own and _("You have it") or lack(h), strong = not own, why = why }
     end
     local sims = {}
     for _i, s in ipairs(Data.seeds()) do
         local items = {}
-        for _j, h in ipairs(Data.similarTo(s.h, 10, true)) do items[#items + 1] = item(h) end
+        for _j, h in ipairs(Data.similarTo(s.h, 10, true)) do items[#items + 1] = item(h, _("similar to %1", s.book.title)) end
         if #items > 0 then sims[#sims + 1] = { h = rh, build = function() return self:row(_("Similar to %1", s.book.title), nil, items, self.big, "sim" .. s.h.id) end } end
     end
     local inc = {}
-    for _i, x in ipairs(Data.incomplete()) do inc[#inc + 1] = item(x.next.h) end
+    for _i, x in ipairs(Data.incomplete()) do inc[#inc + 1] = item(x.next.h, _("you have %1 of %2 of %3", x.have, #x.series.books, x.series.name)) end
     if sims[1] then sections[#sections + 1] = sims[1] end
     if #inc > 0 then sections[#sections + 1] = { h = rh, build = function() return self:row(_("Complete your series"), nil, inc, self.big, "inc") end } end
     for i = 2, #sims do sections[#sections + 1] = sims[i] end
@@ -749,84 +801,6 @@ function Home:view_discover()
     v[#v + 1] = body
     local note = Data.refreshing and _("Updating…") or offline and _("Offline") or nil
     return { title = _("Discover"), body = v, pages = n, key = "disc", note = note }
-end
-
-local MONTHS = { "E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D" }
-local MONTHS_EN = { "J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D" }
-local DAYS = { "D", "L", "M", "M", "J", "V", "S" }
-local DAYS_EN = { "S", "M", "T", "W", "T", "F", "S" }
-
-function Home:chart(r, w, h)
-    local max = math.max(1, r.kind == "year" and 1 or Stats.dayGoal())
-    for _i, b in ipairs(r.bars) do max = math.max(max, b.pages) end
-    local n = #r.bars
-    local slot = math.floor(w / n)
-    local bw = math.max(S(3), math.floor(slot * (n > 12 and 0.7 or 0.6)))
-    local lab, num = S(20), n <= 12 and S(20) or 0
-    local g = Kit.h{ align = "bottom" }
-    local es = _.spanish()
-    for i, b in ipairs(r.bars) do
-        local bh = b.pages > 0 and math.max(S(2), math.floor((h - lab - num) * b.pages / max)) or math.max(1, S(1))
-        local label = ""
-        if r.kind == "week" then label = (es and DAYS or DAYS_EN)[b.wday] .. " " .. b.day
-        elseif r.kind == "month" then label = (i == 1 or i % 5 == 0) and tostring(b.day) or ""
-        else label = (es and MONTHS or MONTHS_EN)[b.month] end
-        local c = Kit.v{ align = "center" }
-        if num > 0 then c[1] = Kit.center(slot, num, Kit.text(b.future and "" or tostring(b.pages), 14, { bold = true })) end
-        c[#c + 1] = Kit.rule(bw, bh)
-        c[#c + 1] = Kit.center(slot, lab, Kit.text(label, n > 12 and 11 or 13))
-        g[#g + 1] = c
-    end
-    return require("ui/widget/container/bottomcontainer"):new{ dimen = Geom:new{ w = w, h = h }, g }
-end
-
-function Home:view_progress()
-    local kind = self.range or "week"
-    local back = self.back or 0
-    local r = Stats.range(kind, back)
-    local chips = Kit.h{}
-    for _i, x in ipairs({ { "week", _("Week") }, { "month", _("Month") }, { "year", _("Year") } }) do
-        if #chips > 0 then chips[#chips + 1] = Kit.space(S(8)) end
-        chips[#chips + 1] = self:button{ text = x[2], on = kind == x[1], tap = function() self.range, self.back = x[1], 0; self:update() end }
-    end
-    local move = function(by) return function() self.back = math.max(0, back + by); self:update() end end
-    local label = kind == "week" and os.date("%d/%m", r.from) .. " - " .. os.date("%d/%m", r.to - 43200) or kind == "month" and os.date("%m/%Y", r.from) or os.date("%Y", r.from)
-    local ar = Kit.h{ Kit.text(label, 15), Kit.space(S(8)), self:button{ icon = "left", w = S(46), h = S(40), tap = move(1) }, Kit.space(S(8)), self:button{ icon = "right", w = S(46), h = S(40), tap = move(-1) } }
-    self:newLine()
-    local wide = self.dimen.w > self.dimen.h
-    local W = wide and math.floor((self.cw - S(30)) * 0.55) or self.cw
-    local W2 = wide and self.cw - W - S(30) or self.cw
-    local chart_h = wide and self.body_h - S(150) or math.min(S(240), math.floor(self.body_h * 0.36))
-    local a = Kit.v{ Kit.text(_("You read %1 of %2 days", r.active, r.days), 20, { bold = true, w = W }), Kit.gap(S(8)), self:chart(r, W, chart_h), Kit.rule(W, S(2)), Kit.gap(S(6)),
-        Kit.para(kind == "year" and _("Pages a month.") or _("Pages a day. Your goal is %1, and you met it on %2 days.", Stats.dayGoal(), r.met), 15, W, { lh = 0.3 }) }
-    local mins = math.floor(r.secs / 60 + 0.5)
-    local time = mins >= 60 and string.format("%d h %d min", math.floor(mins / 60), mins % 60) or mins .. " min"
-    local cell_w = math.floor(W2 / 3)
-    local function stat(big, small) return Kit.v{ Kit.text(big, 26, { serif = true, w = cell_w - S(6) }), Kit.text(small, 15, { gray = true, w = cell_w - S(6) }), Kit.rule(cell_w, 0) } end
-    local year = os.date("%Y")
-    local done, goal = 0, Stats.yearGoal()
-    for _i, b in ipairs(Library.get()) do if b.state == "read" and b.last > 0 and os.date("%Y", b.last) == year then done = done + 1 end end
-    local bx = math.min(S(28), math.floor(W2 * 0.45 / math.min(goal, 12)) - S(6))
-    local boxes = Kit.h{}
-    if goal <= 12 then
-        for i = 1, goal do
-            if i > 1 then boxes[#boxes + 1] = Kit.space(S(6)) end
-            boxes[#boxes + 1] = i <= done and Kit.rule(bx, math.floor(bx * 1.45)) or Kit.Dashed:new{ w = bx, h = math.floor(bx * 1.45), pad = 0 }
-        end
-    else boxes[1] = Kit.bar(math.floor(W2 * 0.4), S(12), done / goal, S(2)) end
-    local pend = Sync.pending()
-    local note = (not Store.token() or not Store.opt("send_progress", true)) and _("Without Hardcover: your progress stays on this device.")
-        or pend == 1 and _("1 change waiting for a connection.") or pend > 1 and _("%1 changes waiting for a connection.", pend) or _("Hardcover up to date.") .. " " .. _("Last sent: %1.", self:when(Store.queue("last_sent")))
-    local gb = self:button{ text = _("Change goals"), size = 16, h = S(46), tap = function() self:askGoals() end }
-    self:newLine()
-    local bt = Kit.text(_("%1 of %2 books in %3", done, goal, year), 19, { bold = true, w = W2 - boxes:getSize().w - S(8) })
-    local b = Kit.v{ Kit.h{ stat(time, _("of reading")), stat(tostring(r.pages), _("pages")), stat(tostring(r.best), _("your best day")) }, Kit.gap(S(12)), Kit.rule(W2, 1, Kit.LINE), Kit.gap(S(12)),
-        Kit.spread(W2, Kit.v{ bt, Kit.text(_("Your yearly goal"), 15, { gray = true }) }, boxes), Kit.gap(S(12)), Kit.rule(W2, 1, Kit.LINE), Kit.gap(S(12)),
-        Kit.h{ gb, Kit.space(S(14)), Kit.para(note, 14, W2 - gb:getSize().w - S(14), { lh = 0.25 }) } }
-    local head = Kit.spread(self.cw, chips, ar)
-    if chips:getSize().w + ar:getSize().w > self.cw then head = Kit.v{ chips, Kit.gap(S(8)), ar } end
-    local body = wide and Kit.h{ align = "top", a, Kit.space(S(30)), b } or Kit.v{ a, Kit.gap(S(12)), Kit.rule(W, 1, Kit.LINE), Kit.gap(S(12)), b }
-    return { title = _("Progress"), body = Kit.v{ head, Kit.gap(S(14)), body } }
 end
 
 -- The look of the text, for every book, with a sample
@@ -991,6 +965,15 @@ end
 
 function Home:view_search(v)
     local sections = {}
+    -- choosing books for a list: a tap puts them in or takes them out
+    local function choose(it)
+        if not v.add then return it end
+        local inside = v.add.has(it.x)
+        it.tap = function() v.add.toggle(it.x); self:update() end
+        if inside then it.caption, it.strong = "✓ " .. _("Added"), true end
+        return it
+    end
+    local title = v.add and v.add.title or v.q
     if v.loading then return { title = v.q, back = true, body = self:message(_("Searching…"), "") } end
     local rh = self:rowHeight(self.big)
     local mine, nq = {}, text.norm(v.q)
@@ -998,22 +981,30 @@ function Home:view_search(v)
         local hay = text.norm(b.title .. " " .. (b.authors or "") .. " " .. (b.series or "") .. " " .. (b.original or "") .. " " .. (b.universe or "") .. " " .. b.name)
         local all = nq ~= ""
         for w in nq:gmatch("%S+") do if not hay:find(w, 1, true) then all = false; break end end
-        if all then local st, strong = self:stateOf(b); mine[#mine + 1] = { x = b, caption = st, strong = strong } end
+        if all then local st, strong = self:stateOf(b); mine[#mine + 1] = choose{ x = b, caption = st, strong = strong } end
     end
     if #mine > 0 then sections[1] = { h = rh, build = function() return self:row(_("In your library"), nil, mine, self.big, "s_mine") end } end
     local owned, items = Data.owned(), {}
     for _i, id in ipairs(v.ids or {}) do
         local o, h = owned[id], Data.book(id)
-        if h then items[#items + 1] = { x = o or h, caption = o and _("You have it") or Data.isOut(h) ~= false and h.year and tostring(h.year) or lack(h), strong = not o } end
+        if h then items[#items + 1] = choose{ x = o or h, caption = o and _("You have it") or Data.isOut(h) ~= false and h.year and tostring(h.year) or lack(h), strong = not o } end
     end
     local per = self.big.n
     if #items > 0 then
         sections[#sections + 1] = { h = rh, build = function() return self:row(_("In Hardcover"), nil, items, self.big, "s_hc") end }
     end
-    if v.err then sections[#sections + 1] = { h = S(70), build = function() return self:notice(_(self:errorText(v.err)), _("Retry"), function() self:search(v.q, true) end) end } end
-    if #sections == 0 then return { title = v.q, back = true, body = self:message(_("No results"), "", { { _("Search"), function() self:askSearch(v.q) end } }) } end
+    if v.err then sections[#sections + 1] = { h = S(70), build = function() return self:notice(_(self:errorText(v.err)), _("Retry"), function() self:search(v.q, true, v.add) end) end } end
+    if #sections == 0 then return { title = v.q, back = true, body = self:message(_("No results"), "", { { _("Search"), function() if v.add then self:onGoBack(); self:askAdd(v.add.title, v.add.has, v.add.toggle) else self:askSearch(v.q) end end } }) } end
+    if v.add then
+        table.insert(sections, 1, { h = S(48), build = function()
+            local h = Kit.h{ self:button{ text = _("Done"), on = true, padx = S(22), tap = function() self:onGoBack() end }, Kit.space(S(10)),
+                self:button{ text = _("Search another"), tap = function() self:onGoBack(); self:askAdd(v.add.title, v.add.has, v.add.toggle) end } }
+            self:newLine()
+            return h
+        end })
+    end
     local body, n = self:flow(sections, "search")
-    return { title = v.q, back = true, body = body, pages = n, key = "search" }
+    return { title = title, back = true, body = body, pages = n, key = "search" }
 end
 
 -- Unsure matches: choose one
@@ -1336,31 +1327,9 @@ function Home:setRead(b, read)
     if not ok then logger.warn("Tapadura:", err) end
     Library.refreshBook(b.file)
     if read and b.link then Sync.progress(b.link, 1, true); Sync.flush() end
+    Path.prune()
+    Goals.prune()
     self:update()
-end
-
-function Home:actions(x)
-    local fav = self:isFavorite(x)
-    local favorite = { fav and _("Remove from favorites") or _("Add to favorites"), function() self:setFavorite(x, not fav) end }
-    if x.file then
-        return self:menuDialog(x.title .. "\n" .. self:metaOf(x), {
-            { _("Open"), function() self:open(x) end },
-            { _("Information"), function() self:push{ view = "book", file = x.file } end },
-            favorite,
-            { x.state == "read" and _("Mark as not read") or _("Mark as read"), function() self:setRead(x, x.state ~= "read") end },
-            { _("Rate"), function() self:askRating(x) end },
-            (x.universe or x.series) and { _("See its series or universe"), function() self:push{ view = "group", group = x.universe or x.series, kind = x.universe and "universe" or "series" } end } or false,
-            { x.link and _("Change Hardcover link") or _("Link with Hardcover"), function() self:askLink(x) end },
-        })
-    end
-    local want = x.status == Data.WANT
-    self:menuDialog(x.title .. "\n" .. (x.author or ""), {
-        { _("Link one of my files"), function() self:push{ view = "attach", id = x.id } end },
-        { _("Information"), function() self:push{ view = "book", id = x.id } end },
-        favorite,
-        { want and _("Remove from my list") or _("I want to read it"), function() self:setStatus(x, Data.WANT, want) end },
-        { _("Not interested"), function() local hd = Store.opt("hidden", {}); hd[tostring(x.id)] = true; Store.setOpt("hidden", hd); self:update() end },
-    })
 end
 
 function Home:askRating(b)
@@ -1394,9 +1363,9 @@ end
 function Home:askSearch(q)
     self:input{ title = _("Search"), hint = _("Book, author or series"), value = q, ok = _("Search"), done = function(t) if t:match("%S") then self:search(t) end end }
 end
-function Home:search(q, again)
+function Home:search(q, again, add)
     if again then HC.reset(); table.remove(self.stack) end
-    local v = { view = "search", q = q, loading = false }
+    local v = { view = "search", q = q, loading = false, add = add }
     self.pages.s_mine, self.pages.s_hc = nil, nil
     if HC.available() then v.loading = #q > 1 else v.err = HC.status end
     self:push(v)
@@ -1439,19 +1408,13 @@ function Home:askToken()
     end }
 end
 
-function Home:askGoals()
-    self:input{ title = _("Pages a day"), number = true, value = tostring(Stats.dayGoal()), done = function(t)
-        local n = tonumber(t); if n and n >= 1 then Store.setOpt("goal_day", math.floor(n)) end
-        self:input{ title = _("Books a year"), number = true, value = tostring(Stats.yearGoal()), done = function(y)
-            local m = tonumber(y); if m and m >= 1 then Store.setOpt("goal_year", math.floor(m)) end
-            self:update()
-        end }
-    end }
-end
-
 function Home:askFilter()
-    local set = function(f) return function() Store.setOpt("filter", f); self.pages = {}; self:update() end end
-    self:menuDialog(_("Filter"), { { _("Everything"), set("all") }, { _("Unread"), set("unread") }, { _("Being read"), set("reading") }, { _("Read"), set("read") } })
+    local now, list = Store.opt("filter", "all"), {}
+    for _i, x in ipairs({ { "all", _("Everything") }, { "unread", _("Unread") }, { "reading", _("Being read") }, { "read", _("Read") },
+        { "missing", _("Series with volumes missing") }, { "loose", _("Not in a series") }, { "favorites", _("Favorites") } }) do
+        list[#list + 1] = { (x[1] == now and "✓ " or "") .. x[2], function() Store.setOpt("filter", x[1]); self.pages = {}; self:update() end }
+    end
+    self:menuDialog(_("Filter"), list)
 end
 
 function Home:showMenu()
@@ -1468,6 +1431,10 @@ function Home:showMenu()
     })
 end
 
+require("tapadura/screens_book")(Home)
+require("tapadura/screens_path")(Home)
+require("tapadura/screens_progress")(Home)
+
 --[[ show(): what was saved last time, at once. Then, without stopping the screen: what changed on
     disk, missing covers, and Hardcover if there is a connection. ]]
 function Home.show()
@@ -1478,9 +1445,12 @@ function Home.show()
         pcall(Data.importLinks)
         Data.annotate()
     end
+    local done = Path.prune()
+    Goals.prune()
     local h = Home:new{}
     Home.instance = h
     UIManager:show(h, "full")
+    if #done > 0 then UIManager:nextTick(function() if Home.instance == h then h:offerNext(done) end end) end
     local function alive() return Home.instance == h end
     HC.listeners.home = function() UIManager:nextTick(function() if alive() and h.tab == "discover" then h:update() end end) end
     Sync.on_change = function() if alive() and h.tab == "progress" then h:update() end end

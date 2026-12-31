@@ -24,6 +24,43 @@ function M.norm(s)
     return (s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
 end
 
+-- For alphabetical order, from normalised text: "the expanse" goes under E
+local articles = { the = true, a = true, an = true, el = true, la = true, los = true, las = true, un = true, una = true }
+function M.sortKey(n)
+    local first, rest = n:match("^(%S+) (.+)$")
+    return first and articles[first] and rest or n
+end
+
+-- The letter a sort key is filed under. Numbers, and what has no letters, go together.
+function M.initial(key)
+    local ch = key:match("^[%z\1-\127\194-\244][\128-\191]*") or ""
+    if ch == "" or ch:match("^%d") then return "#" end
+    return ch:upper()
+end
+
+--[[ The letters for an index with room for `max`: { { label, first = position, last } }. keys: sorted.
+    With more letters than room, the neighbours with the fewest books share a place: "X-Z". ]]
+function M.letters(keys, max)
+    local all = {}
+    for i, k in ipairs(keys) do
+        local l = M.initial(k)
+        if not all[#all] or all[#all].label ~= l then all[#all + 1] = { label = l, first = i } end
+        all[#all].last = i
+    end
+    while #all > math.max(1, max) do
+        local at, least
+        for i = 1, #all - 1 do
+            local n = all[i + 1].last - all[i].first
+            if not least or n < least then at, least = i, n end
+        end
+        local a, z = all[at], table.remove(all, at + 1)
+        a.from, a.last = a.from or a.label, z.last
+        a.label = a.from .. "-" .. (z.to or z.label)
+        a.to = z.to or z.label
+    end
+    return all
+end
+
 -- Titles that are really file names: "02 - Luna_llena_Jim_Butcher (Z-Library)"
 function M.cleanTitle(title, author)
     local t = (title or ""):gsub("_", " ")
@@ -65,6 +102,15 @@ function M.firstAuthor(authors)
     local last, first = a:match("^%s*([^,]+),%s*(.+)$")
     if last then a = first .. " " .. last end
     return (a:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Who wrote it, among everybody who worked on it: { { role, name } }. Illustrators may come first.
+function M.writer(people)
+    for _, p in ipairs(people) do
+        local r = type(p.role) == "string" and p.role:lower() or ""
+        if r == "" or r == "author" or r == "writer" then return p.name end
+    end
+    return people[1] and people[1].name
 end
 
 function M.surname(author)
